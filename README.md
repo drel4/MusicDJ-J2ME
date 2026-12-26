@@ -2,8 +2,10 @@
 MusicDJ J2ME is a Sony Ericsson MusicDJ-like J2ME application with some additions, compose cool ass midis on your phone, loads MIDs composed in original MusicDJ and save them in the same way.
 
 ## Why?
-MusicDJ was something cool for me, but it was exclusive to some models of Sony Ericsson phones, bleh.<br>
-[MusicDJ Redux](https://github.com/pattlebass/Music-DJ) was a good enough recreation, but didn't felt quite right for me tbh.<br>
+MusicDJ was something cool for me, but it was exclusive to some models of Sony Ericsson phones, bleh.
+
+[MusicDJ Redux](https://github.com/pattlebass/Music-DJ) was a good enough recreation, but didn't felt quite right for me tbh.
+
 MusicDJ J2ME resolves everything for me, it uses original packed .mid samples from Original MusicDJ, opens MusicDJ-composed midis and saves them in the same way (so it should open in Original MusicDJ), also adds some new things for faster composing.
 
 ## Ok, there's no code...
