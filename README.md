@@ -105,10 +105,5 @@ build_manifest.txt       JAR manifest
 dist/                    prebuilt MusicDJ.jar and MusicDJ.jad
 ```
 
-## Notes
-- `Save Song...` always writes MusicDJ-compatible `.mid` with `SEM1` (except when the optional `Save plain MIDI (Won't open in MusicDJ later!!!)` checkbox is ticked). `Settings → MIDI Playback` affects playback encoding only, never export.
-- `.mdj` files (JSON, MusicDJ Redux / PC recreation format) can be loaded but are not saved by this app.
-- Loop state defaults to **Off** and is stored in RMS (`MusicDJLoop`); settings live in RMS (`MusicDJSet`); session autosave lives in RMS (`MusicDJ`).
-
 ## License
 WTFPL — Do What The Fuck You Want To Public License, Version 2. See [LICENSE](LICENSE).
