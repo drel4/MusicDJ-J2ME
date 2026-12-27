@@ -6,22 +6,7 @@ MusicDJ was something cool for me, but it was exclusive to some models of Sony E
 
 [MusicDJ Redux](https://github.com/pattlebass/Music-DJ) was a good enough recreation, but didn't felt quite right for me tbh.
 
-MusicDJ J2ME resolves everything for me, it uses original packed .mid samples from Original MusicDJ, opens MusicDJ-composed midis and saves them in the same way (so it should open in Original MusicDJ), also adds some new things for faster composing.
-
-## Features
-- MIDP 2.0 / CLDC 1.1 MIDlet, adaptive layout for 128×128 up to 240×320+ and KEmulator.
-- Original loop banks (`DRUMS.MID`, `BASS.MID`, `COMP.MID`, `ACC.MID`) and demo song from the K750 firmware.
-- 4 tracks × up to 64 bars; grid with wrap-around navigation; small screens switch to a one-line mode.
-- Bubbles colored by category (Intro green, Verse blue, Chorus orange, Break purple); category picker with 32 original blocks.
-- **Bars...** menu (`#`): Remove, Add, Duplicate, Copy Bar, Paste Bar (Before / Here / After), Play This Bar, Play From This Bar.
-- **Cells...** menu (`*`): Copy, multi-paste (tap/Select cells to paste immediately), Clear (red preview).
-- **Menu**: Play/Stop, Tempo (50–200 BPM), Bars..., Cells..., Loop (default Off, persisted), Save Song..., Load Song..., New Song, Load Demo, Settings..., Help, Exit.
-- **Settings**: Start with (Last session / Demo song / New song), MIDI Playback (MusicDJ (SEM1) / Plain MIDI), Swap play and select actions.
-- Save Song writes `.mid` with a `SEM1` chunk (same format as original MusicDJ; demo export is byte-identical to `MusicDJ Demo.mid`). Optional checkbox saves plain MIDI without `SEM1`.
-- Load Song reads `.mid` (with `SEM1`) and `.mdj` project files (loading only; `.mdj` saving was removed).
-- JSR-75 file browser (folders `[DIR] Name`, files `Name.ext`, `..`, `Save here`), optional — app still runs without file API.
-- MMAPI sound playback (`audio/midi`) with optional JSR-135; UI and editing still work without it.
-- RMS autosave session, persisted settings, loop state and save confirmation.
+MusicDJ J2ME resolves everything for me, it uses original packed .mid loop banks from Original MusicDJ, opens MusicDJ-composed midis and saves them in the same way (so it should open in Original MusicDJ), also adds some new things for faster composing.
 
 ## Requirements
 ### Build requirements
