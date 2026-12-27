@@ -18,18 +18,50 @@ public class FileExporter implements Exporter {
         if (!url.startsWith("file://")) {
             throw new IllegalArgumentException("URL must start with file://");
         }
+        // JSR-75 FileConnection: Connector.WRITE is "write only" on some VMs (Samsung SHP)
+        // and calling exists()/truncate() on it throws IllegalModeException
+        // ("Connection is write only"). Open READ_WRITE first; fall back to WRITE only
+        // for implementations that refuse READ_WRITE on new files.
+        Throwable first = null;
+        try {
+            writeFile(url, data, Connector.READ_WRITE);
+            return;
+        } catch (Throwable t) {
+            first = t;
+        }
+        try {
+            writeFile(url, data, Connector.WRITE);
+        } catch (Throwable t2) {
+            String msg = (first != null ? first.toString() : "") +
+                    (first != null && t2 != null ? " / " : "") +
+                    (t2 != null ? t2.toString() : "");
+            throw new IOException(msg);
+        }
+    }
+
+    private void writeFile(String url, byte[] data, int mode) throws Exception {
         FileConnection fc = null;
         OutputStream os = null;
         try {
-            fc = (FileConnection) Connector.open(url, Connector.WRITE);
-            if (!fc.exists()) {
-                fc.create();
-            } else {
-                try {
-                    fc.truncate(0);
-                } catch (Throwable t) {
-                    // some implementations do not allow truncate before openOutputStream; overwrite below
+            fc = (FileConnection) Connector.open(url, mode);
+            try {
+                if (!fc.exists()) fc.create();
+            } catch (Throwable t) {
+                if (mode == Connector.WRITE) {
+                    // write-only connection cannot call exists(): try create() blindly
+                    try {
+                        fc.create();
+                    } catch (Throwable t2) {
+                    }
+                } else {
+                    if (t instanceof Exception) throw (Exception) t;
+                    throw new IOException(t.toString());
                 }
+            }
+            try {
+                fc.truncate(0);
+            } catch (Throwable t) {
+                // some implementations do not allow truncate before openOutputStream; overwrite below
             }
             os = fc.openOutputStream();
             os.write(data);

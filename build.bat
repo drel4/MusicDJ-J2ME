@@ -23,7 +23,7 @@ if errorlevel 1 exit /b 1
 for %%A in ("dist\MusicDJ.jar") do set "JARSIZE=%%~zA"
 echo MIDlet-Name: MusicDJ> dist\MusicDJ.jad
 echo MIDlet-Vendor: MusicDJ Recreation>> dist\MusicDJ.jad
-echo MIDlet-Version: 1.0.0>> dist\MusicDJ.jad
+echo MIDlet-Version: 1.0.1>> dist\MusicDJ.jad
 echo MIDlet-1: MusicDJ, /icon.png, com.musicdj.MusicDJMidlet>> dist\MusicDJ.jad
 echo MIDlet-Jar-URL: MusicDJ.jar>> dist\MusicDJ.jad
 echo MIDlet-Jar-Size: %JARSIZE%>> dist\MusicDJ.jad
