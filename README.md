@@ -48,7 +48,7 @@ Result:
 - `dist\MusicDJ.jar` — MIDlet + resources
 - `dist\MusicDJ.jad` — descriptor with `MIDlet-Jar-Size`
 
-Prebuilt builds are attached to [GitHub Releases](https://github.com/drel4/MusicDJ-J2ME/releases) (the `dist/` folder in git is not used).
+Prebuilt builds are attached to [GitHub Releases](https://github.com/drel4/MusicDJ-J2ME/releases)
 
 ### Tests
 ```powershell
