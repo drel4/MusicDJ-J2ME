@@ -153,9 +153,9 @@ public class PickerCanvas extends Canvas {
         g.setColor(UIDraw.C_BG);
         g.fillRect(0, 0, w, h);
 
-        String instName = MusicDJMidlet.INST_NAMES[inst];
-        String sub = (w >= 210) ? (instName + " Bar " + (col + 1)) : ("Bar " + (col + 1));
-        UIDraw.drawCompactTitleBar(g, w, topH, "Select Cell", false, sub, UIDraw.C_TEMPO_TEXT);
+        String instName = L.instName(inst);
+        String sub = (w >= 210) ? (instName + L.t(" Bar ", ", такт ") + (col + 1)) : (L.t("Bar ", "Такт ") + (col + 1));
+        UIDraw.drawCompactTitleBar(g, w, topH, L.t("Select Cell", "Выбор ячейки"), false, sub, UIDraw.C_TEMPO_TEXT);
 
         // category tabs
         int[] catColors = UIDraw.CAT_BASE;
@@ -182,11 +182,11 @@ public class PickerCanvas extends Canvas {
                 g.setColor(0x3d3444);
                 g.drawRoundRect(x, tabY, tabW - 1, tabH - 1, 6, 6);
             }
-            String nm = MusicDJMidlet.CAT_NAMES[i];
+            String nm = L.catName(i);
             Font use = tf;
             if (use.stringWidth(nm) > tabW - 4) {
                 use = UIDraw.small();
-                if (use.stringWidth(nm) > tabW - 4) nm = SHORT_CAT_NAMES[i];
+                if (use.stringWidth(nm) > tabW - 4) nm = L.catShort(i);
             }
             UIDraw.drawCentered(g, nm, x + tabW / 2, tabY + tabH / 2, use,
                     active ? 0xffffff : 0xa89890);
@@ -227,12 +227,12 @@ public class PickerCanvas extends Canvas {
         int infoFontH = UIDraw.small().getHeight();
         if (infoY + infoFontH <= h - 2) {
             int blockId = getBlockId();
-            String l1 = "Cell " + blockId + " - " + MusicDJMidlet.CAT_NAMES[category];
+            String l1 = L.t("Cell " + blockId + " - " + L.catName(category),
+                    "Ячейка " + blockId + " - " + L.catName(category));
             LoopBank bank = midlet.getBanks()[inst];
             String l2 = "";
             if (bank != null) {
-                l2 = bank.blockUsed[blockId - 1] + ((bank.blockUsed[blockId - 1] == 1) ? " layer, " : " layers, ") +
-                        bank.noteCount(blockId) + " notes";
+                l2 = L.layersNotes(bank.blockUsed[blockId - 1], bank.noteCount(blockId));
             }
             UIDraw.drawCentered(g, l1, w / 2, infoY + infoFontH / 2, UIDraw.smallBold(), 0xf6e8d0);
             if (infoY + infoFontH * 2 + 2 <= h - 2) {

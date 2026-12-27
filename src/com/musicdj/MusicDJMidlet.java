@@ -24,25 +24,10 @@ import javax.microedition.midlet.MIDlet;
 /**
  * MusicDJ for MIDP 2.0 / CLDC 1.1.
  *
- * Main screen:
- *  - compact flat title bar ("MusicDJ(TM)" + tempo, or Bars/Dup info in edit modes)
- *  - default: left softkey "Select" (choose for selected cell), center Play/Stop; swap setting reverses
- *  - center / OK / 5: Play / Stop
- *  - # opens Bars menu, * opens Cells menu
- *  - arrows wrap around at edges (left at first bar -> last bar, up from first row -> last row)
- *  - very small screens show one instrument line at a time
- *
- * Bars submenu: Remove (choose bar), Add (scroll bars count, OK), Duplicate (choose bar, then
- * left/right toggles a before/after edge arrow, OK duplicates).
- * Cells submenu: Copy (single cell), Paste (multi-paste cells immediately, Back exits), Clear (red preview).
- *
- * Save Song... writes MIDI (.mid with SEM1 chunk — format of the original phone MusicDJ).
- * Load Song... reads both .mid (SEM1) and .mdj project files; saving .mdj was removed.
+ * Localized (English / Russian) MIDlet. Playback always uses plain MIDI (no SEM1 chunk);
+ * Save Song writes full MusicDJ-compatible MIDI with SEM1 (unless the plain MIDI checkbox is set).
  */
 public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateListener {
-    public static final String[] INST_NAMES = {"Drums", "Basses", "Chords", "Accents"};
-    public static final String[] CAT_NAMES = {"Intro", "Verse", "Chorus", "Break"};
-
     private static final int OPT_PLAY = 0;
     private static final int OPT_TEMPO = 1;
     private static final int OPT_BARS = 2;
@@ -72,8 +57,9 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
     private Form helpForm;
     private Form settingsForm;
     private ChoiceGroup startGroup;
-    private ChoiceGroup midiGroup;
+    private ChoiceGroup langGroup;
     private ChoiceGroup swapGroup;
+    private Gauge volumeGauge;
     private Form exitConfirmForm;
     private AppSettings settings = new AppSettings();
 
@@ -160,20 +146,9 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
         display = Display.getDisplay(this);
         UIDraw.loadIcons();
         settings = AppSettings.load();
+        L.language = settings.language;
 
-        // commands
-        cmdBlock = new Command("Select", Command.SCREEN, 1);
-        cmdPlay = new Command("Play", Command.SCREEN, 1);
-        cmdStop = new Command("Stop", Command.SCREEN, 1);
-        cmdMore = new Command("Menu", Command.SCREEN, 2);
-        cmdInsert = new Command("Insert", Command.OK, 1);
-        cmdBack = new Command("Back", Command.BACK, 1);
-        cmdOk = new Command("OK", Command.OK, 1);
-        cmdSave = new Command("Save", Command.OK, 1);
-        cmdSelect = new Command("Select", Command.OK, 1);
-        cmdCancel = new Command("Cancel", Command.BACK, 1);
-        cmdExitYes = new Command("Exit", Command.OK, 1);
-
+        createCommands();
         loadBanks();
         try {
             player = PlayerFactory.create();
@@ -189,109 +164,7 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
         pickerCanvas.addCommand(cmdBack);
         pickerCanvas.setCommandListener(this);
 
-        // tempo form
-        tempoForm = new Form("Tempo");
-        tempoGauge = new Gauge("BPM: " + song.bpm, true, 150, song.bpm - 50);
-        tempoForm.append(tempoGauge);
-        tempoForm.append(new StringItem("", "Range: 50 - 200 BPM"));
-        tempoForm.addCommand(cmdOk);
-        tempoForm.addCommand(cmdBack);
-        tempoForm.setCommandListener(this);
-        tempoForm.setItemStateListener(this);
-
-        // file-name entry form for Save Song (.mid fixed)
-        fileNameForm = new Form("Save Song");
-        fileNameField = new TextField("File name", "MusicDJ", 48, TextField.ANY);
-        fileNameExtItem = new StringItem("Extension", ".mid (fixed)");
-        fileNameHintItem = new StringItem("Folder", "");
-        fileNameForm.append(fileNameField);
-        fileNameForm.append(fileNameExtItem);
-        fileNameForm.append(fileNameHintItem);
-        plainMidiGroup = new ChoiceGroup("Save options", Choice.MULTIPLE);
-        plainMidiGroup.append("Save plain MIDI (Won't open in MusicDJ later!!!)", null);
-        fileNameForm.append(plainMidiGroup);
-        fileNameForm.addCommand(cmdSave);
-        fileNameForm.addCommand(cmdCancel);
-        fileNameForm.setCommandListener(this);
-
-        // help form
-        helpForm = new Form("Help");
-        String helpText =
-                "MusicDJ for J2ME (MIDP 2.0).\n\n" +
-                "MAIN SCREEN\n" +
-                "Default: left softkey Select (choose for the selected cell),\n" +
-                "center / OK / 5: Play / Stop.\n" +
-                "Settings -> 'Swap play and select actions' swaps ONLY Select and Play\n" +
-                "on the main screen (left softkey = Play/Stop, center = Select).\n" +
-                "During playback the left softkey is always Stop (ignores that setting)\n" +
-                "and the center key also stops playback.\n" +
-                "Right softkey: Menu.\n" +
-                "Arrows: move; edges wrap around (Left at first bar -> last).\n" +
-                "# : Bars... menu.  * : Cells... menu.\n" +
-                "Very small screens show one instrument line; Up/Down switches row.\n" +
-                "Double-tap selected cell: open picker (touch).\n\n" +
-                "BARS MENU (#) - press 1-7 (or Select) to open at once:\n" +
-                "1 Remove: choose a bar, Select deletes it.\n" +
-                "2 Add: Left/Right chooses total bars count, OK applies.\n" +
-                "3 Duplicate: choose bar, Select -> arrow before/after; Left/Right, OK.\n" +
-                "4 Copy Bar: choose bar, Select copies its 4 tracks.\n" +
-                "5 Paste Bar: choose target bar, Select, Left/Right cycles Before/Here/After,\n" +
-                "OK inserts before/after or replaces the selected bar (Here).\n" +
-                "6 Play This Bar: play only the selected bar.\n" +
-                "7 Play From This Bar: play from selected bar to the end (loops if Loop On).\n\n" +
-                "CELLS MENU (*) - press 1/2/3 (or Select) to open at once:\n" +
-                "1 Copy: choose a cell, Select copies it (single selection).\n" +
-                "2 Paste: multi-paste: tap or Select cells to paste immediately; right\n" +
-                "softkey Back just exits paste mode (changes are already applied).\n" +
-                "3 Clear: choose a cell (shown red), Select clears it.\n" +
-                "In edit modes no digit shortcuts: Select/OK, Cancel/Back softkeys or center.\n\n" +
-                "SAVE / LOAD (JSR-75 file browser)\n" +
-                "Save Song...: Select opens folders; choose 'Save here' (Select) to\n" +
-                "enter file name (.mid fixed), then Save. MIDI with SEM1 chunk is\n" +
-                "written - the format the original phone MusicDJ loads.\n" +
-                "Checkbox 'Save plain MIDI (Won't open in MusicDJ later!!!)' strips SEM1.\n" +
-                "Load Song...: Select opens folders and loads the chosen .mid/.mdj file.\n" +
-                "Loading .mdj is kept for compatibility; saving .mdj was removed.\n\n" +
-                "SETTINGS\n" +
-                "Start with: Last session / Demo song / New song.\n" +
-                "MIDI Playback: MusicDJ (SEM1) / Plain MIDI (omits SEM1 chunk during playback).\n" +
-                "Swap play and select actions: Off / On (main screen only).\n" +
-                "Save Song always writes SEM1 MIDI regardless of MIDI Playback.\n\n" +
-                "MENU\n" +
-                "Play/Stop, Tempo, Bars..., Cells..., Loop, Save Song..., " +
-                "Load Song..., New Song, Load Demo, Settings..., Help, Exit.";
-        helpForm.append(new StringItem("", helpText));
-        helpForm.addCommand(cmdOk);
-        helpForm.addCommand(cmdBack);
-        helpForm.setCommandListener(this);
-
-        // settings form
-        settingsForm = new Form("Settings");
-        startGroup = new ChoiceGroup("Start with", Choice.EXCLUSIVE);
-        for (int i = 0; i < AppSettings.START_LABELS.length; i++) {
-            startGroup.append(AppSettings.START_LABELS[i], null);
-        }
-        settingsForm.append(startGroup);
-        midiGroup = new ChoiceGroup("MIDI Playback", Choice.EXCLUSIVE);
-        for (int i = 0; i < AppSettings.MIDI_LABELS.length; i++) {
-            midiGroup.append(AppSettings.MIDI_LABELS[i], null);
-        }
-        settingsForm.append(midiGroup);
-        swapGroup = new ChoiceGroup("Swap play and select actions", Choice.EXCLUSIVE);
-        swapGroup.append("Off", null);
-        swapGroup.append("On", null);
-        settingsForm.append(swapGroup);
-        settingsForm.addCommand(cmdOk);
-        settingsForm.addCommand(cmdBack);
-        settingsForm.setCommandListener(this);
-        settingsForm.setItemStateListener(this);
-
-        exitConfirmForm = new Form("Exit");
-        exitConfirmForm.append(new StringItem("", "Exit MusicDJ?\nThe project is not saved."));
-        exitConfirmForm.addCommand(cmdExitYes);
-        exitConfirmForm.addCommand(cmdCancel);
-        exitConfirmForm.setCommandListener(this);
-
+        buildForms();
         updateMainCommands();
 
         // Loop is Menu -> Loop only (not part of Settings); default OFF, remembered in RMS MusicDJLoop
@@ -302,21 +175,240 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
         Song tmp = new Song();
         if (settings.startWith == AppSettings.START_DEMO_SONG) {
             loadDemoToSong();
-            mainCanvas.setStatus("Demo loaded");
+            mainCanvas.setStatus(L.t("Demo loaded", "Демо загружено"));
         } else if (settings.startWith == AppSettings.START_NEW_SONG) {
             song.reset(15);
             song.bpm = 80;
-            mainCanvas.setStatus("New song");
+            mainCanvas.setStatus(L.t("New song", "Новая песня"));
         } else if (ProjectStore.load(ProjectStore.SLOT_AUTOSAVE, tmp, lp)) {
             song.copyFrom(tmp);
-            mainCanvas.setStatus("Session restored");
+            mainCanvas.setStatus(L.t("Session restored", "Сессия восстановлена"));
         } else {
             loadDemoToSong();
-            mainCanvas.setStatus("Demo loaded");
+            mainCanvas.setStatus(L.t("Demo loaded", "Демо загружено"));
         }
         markSongSaved();
         mainCanvas.onSongChanged();
         display.setCurrent(mainCanvas);
+    }
+
+    // ---------------------------------------------------------------- localized UI setup
+    private void createCommands() {
+        cmdBlock = new Command(L.t("Select", "Выбрать"), Command.SCREEN, 1);
+        cmdPlay = new Command(L.t("Play", "Играть"), Command.SCREEN, 1);
+        cmdStop = new Command(L.t("Stop", "Стоп"), Command.SCREEN, 1);
+        cmdMore = new Command(L.t("Menu", "Меню"), Command.SCREEN, 2);
+        cmdInsert = new Command(L.t("Insert", "Вставить"), Command.OK, 1);
+        cmdBack = new Command(L.t("Back", "Назад"), Command.BACK, 1);
+        cmdOk = new Command(L.t("OK", "OK"), Command.OK, 1);
+        cmdSave = new Command(L.t("Save", "Сохранить"), Command.OK, 1);
+        cmdSelect = new Command(L.t("Select", "Выбрать"), Command.OK, 1);
+        cmdCancel = new Command(L.t("Cancel", "Отмена"), Command.BACK, 1);
+        cmdExitYes = new Command(L.t("Exit", "Выход"), Command.OK, 1);
+    }
+
+    private void removeCommands(Displayable d, Command[] cmds) {
+        if (d == null) return;
+        for (int i = 0; i < cmds.length; i++) {
+            if (cmds[i] != null) {
+                try {
+                    d.removeCommand(cmds[i]);
+                } catch (Throwable t) {
+                }
+            }
+        }
+    }
+
+    private String tempoLabel() {
+        return L.isRu() ? ("Темп: " + song.bpm + " BPM") : ("BPM: " + song.bpm);
+    }
+
+    private String volumeLabel() {
+        return L.t("Volume: ", "Громкость: ") + settings.volumeLevel + "/" + AppSettings.VOLUME_LEVELS;
+    }
+
+    private void buildForms() {
+        // tempo form
+        tempoForm = new Form(L.t("Tempo", "Темп"));
+        int gval = UIDraw.clamp(song.bpm - 50, 0, 150);
+        tempoGauge = new Gauge(tempoLabel(), true, 150, gval);
+        tempoForm.append(tempoGauge);
+        tempoForm.append(new StringItem("", L.t("Range: 50 - 200 BPM", "Диапазон: 50–200 BPM")));
+        tempoForm.addCommand(cmdOk);
+        tempoForm.addCommand(cmdBack);
+        tempoForm.setCommandListener(this);
+        tempoForm.setItemStateListener(this);
+
+        // file-name entry form for Save Song (.mid fixed)
+        fileNameForm = new Form(L.t("Save Song", "Сохранить песню"));
+        fileNameField = new TextField(L.t("File name", "Имя файла"), "MusicDJ", 48, TextField.ANY);
+        fileNameExtItem = new StringItem(L.t("Extension", "Расширение"), L.t(".mid (fixed)", ".mid (фикс.)"));
+        fileNameHintItem = new StringItem(L.t("Folder", "Папка"), "");
+        fileNameForm.append(fileNameField);
+        fileNameForm.append(fileNameExtItem);
+        fileNameForm.append(fileNameHintItem);
+        plainMidiGroup = new ChoiceGroup(L.t("Save options", "Параметры сохранения"), Choice.MULTIPLE);
+        plainMidiGroup.append(L.t("Save plain MIDI (Won't open in MusicDJ later!!!)",
+                "Сохранить простой MIDI (не откроется в MusicDJ!!!)"), null);
+        fileNameForm.append(plainMidiGroup);
+        fileNameForm.addCommand(cmdSave);
+        fileNameForm.addCommand(cmdCancel);
+        fileNameForm.setCommandListener(this);
+
+        // help form
+        helpForm = new Form(L.t("Help", "Справка"));
+        String helpText;
+        if (L.isRu()) {
+            helpText =
+                    "MusicDJ для J2ME (MIDP 2.0).\n\n" +
+                    "ГЛАВНЫЙ ЭКРАН\n" +
+                    "По умолчанию: левый софткей Select (выбор для ячейки),\n" +
+                    "центр / OK / 5: Play / Stop.\n" +
+                    "Настройка «Поменять местами Select и Play» меняет ТОЛЬКО Select и Play\n" +
+                    "на главном экране (левый софткей = Play/Stop, центр = Select).\n" +
+                    "Во время проигрывания левый софткей всегда Stop (настройка не действует),\n" +
+                    "центр тоже останавливает воспроизведение.\n" +
+                    "Правый софткей: Menu.\n" +
+                    "Стрелки: перемещение; на краях переход на другую сторону.\n" +
+                    "# : меню Bars..., * : меню Cells....\n" +
+                    "На маленьких экранах показывается одна дорожка; Up/Down переключает её.\n" +
+                    "Двойной тап по ячейке: открыть пикер.\n\n" +
+                    "МЕНЮ BARS (#) — цифры 1–7 (или Select) запускают сразу:\n" +
+                    "1 Удалить: Select удаляет выбранный такт сразу (можно несколько); Back — выход.\n" +
+                    "2 Добавить: Left/Right меняет число тактов, OK применяет.\n" +
+                    "3 Дублировать: выбрать такт, Select -> стрелка до/после; Left/Right, OK дублирует\n" +
+                    "(можно несколько); Back — выход.\n" +
+                    "4 Копировать такт: выбрать такт, Select копирует 4 дорожки.\n" +
+                    "5 Вставить такт: выбрать такт, Select, Left/Right до/сюда/после, OK вставляет\n" +
+                    "(можно несколько); Back — выход.\n" +
+                    "6 Играть такт: играет только выбранный такт.\n" +
+                    "7 Играть с такта: играет с выбранного такта до конца (цикл, если Loop On).\n\n" +
+                    "МЕНЮ CELLS (*) — цифры 1–3 (или Select) запускают сразу:\n" +
+                    "1 Копировать: выбрать ячейку, Select копирует.\n" +
+                    "2 Вставить: мульти-вставка: тап или Select сразу вставляет в ячейку;\n" +
+                    "правый софткей Back выходит из режима.\n" +
+                    "3 Очистить: тап или Select сразу очищает ячейки (можно несколько); Back — выход.\n" +
+                    "В режимах цифр нет: Select/OK, Cancel/Back или центр; Back завершает мульти-режим.\n\n" +
+                    "СОХРАНЕНИЕ / ЗАГРУЗКА (JSR-75)\n" +
+                    "Сохранить песню...: Select открывает папки; выберите «Сохранить здесь»\n" +
+                    "(Select), введите имя (.mid фикс.), затем Save. Пишется MIDI с SEM1 —\n" +
+                    "формат оригинального MusicDJ.\n" +
+                    "Галочка «Сохранить простой MIDI (не откроется в MusicDJ!!!)» убирает SEM1.\n" +
+                    "Загрузить песню...: Select открывает папки и загружает .mid/.mdj.\n" +
+                    "Загрузка .mdj сохранена; сохранение .mdj убрано.\n\n" +
+                    "НАСТРОЙКИ\n" +
+                    "Запуск: Прошлая сессия / Демо-песня / Новая песня.\n" +
+                    "Язык: English / Русский.\n" +
+                    "Громкость: 10 уровней (слайдер).\n" +
+                    "Поменять местами Select и Play: Выкл / Вкл (только главный экран).\n" +
+                    "Проигрывание всегда использует Plain MIDI (без SEM1); сохранение — с SEM1.\n\n" +
+                    "МЕНЮ\n" +
+                    "Play/Stop, Темп, Bars..., Cells..., Loop, Сохранить песню..., Загрузить песню...,\n" +
+                    "Новая песня, Загрузить демо, Настройки..., Справка, Выход.";
+        } else {
+            helpText =
+                    "MusicDJ for J2ME (MIDP 2.0).\n\n" +
+                    "MAIN SCREEN\n" +
+                    "Default: left softkey Select (choose for the selected cell),\n" +
+                    "center / OK / 5: Play / Stop.\n" +
+                    "Settings -> 'Swap play and select actions' swaps ONLY Select and Play\n" +
+                    "on the main screen (left softkey = Play/Stop, center = Select).\n" +
+                    "During playback the left softkey is always Stop (ignores that setting)\n" +
+                    "and the center key also stops playback.\n" +
+                    "Right softkey: Menu.\n" +
+                    "Arrows: move; edges wrap around (Left at first bar -> last).\n" +
+                    "# : Bars... menu.  * : Cells... menu.\n" +
+                    "Very small screens show one instrument line; Up/Down switches row.\n" +
+                    "Double-tap selected cell: open picker (touch).\n\n" +
+                    "BARS MENU (#) - press 1-7 (or Select) to open at once:\n" +
+                    "1 Remove: Select deletes the chosen bar immediately (repeat for more); Back exits.\n" +
+                    "2 Add: Left/Right chooses total bars count, OK applies.\n" +
+                    "3 Duplicate: choose bar, Select -> arrow before/after; Left/Right, OK duplicates\n" +
+                    "(repeat for more); Back exits.\n" +
+                    "4 Copy Bar: choose bar, Select copies its 4 tracks.\n" +
+                    "5 Paste Bar: choose target bar, Select, Left/Right cycles Before/Here/After,\n" +
+                    "OK inserts before/after or replaces the selected bar (repeat for more); Back exits.\n" +
+                    "6 Play This Bar: play only the selected bar.\n" +
+                    "7 Play From This Bar: play from selected bar to the end (loops if Loop On).\n\n" +
+                    "CELLS MENU (*) - press 1/2/3 (or Select) to open at once:\n" +
+                    "1 Copy: choose a cell, Select copies it (single selection).\n" +
+                    "2 Paste: multi-paste: tap or Select cells to paste immediately; right\n" +
+                    "softkey Back just exits paste mode (changes are already applied).\n" +
+                    "3 Clear: tap or Select clears cells immediately (repeat for more); Back exits.\n" +
+                    "In edit modes no digit shortcuts: Select/OK, Cancel/Back softkeys or center; Back finishes multi modes.\n\n" +
+                    "SAVE / LOAD (JSR-75 file browser)\n" +
+                    "Save Song...: Select opens folders; choose 'Save here' (Select) to\n" +
+                    "enter file name (.mid fixed), then Save. MIDI with SEM1 chunk is\n" +
+                    "written - the format the original phone MusicDJ loads.\n" +
+                    "Checkbox 'Save plain MIDI (Won't open in MusicDJ later!!!)' strips SEM1.\n" +
+                    "Load Song...: Select opens folders and loads the chosen .mid/.mdj file.\n" +
+                    "Loading .mdj is kept for compatibility; saving .mdj was removed.\n\n" +
+                    "SETTINGS\n" +
+                    "Start with: Last session / Demo song / New song.\n" +
+                    "Language: English / Русский.\n" +
+                    "Volume: 10 levels (slider).\n" +
+                    "Swap play and select actions: Off / On (main screen only).\n" +
+                    "Playback always uses plain MIDI (no SEM1); Save Song writes SEM1 MIDI.\n\n" +
+                    "MENU\n" +
+                    "Play/Stop, Tempo, Bars..., Cells..., Loop, Save Song..., " +
+                    "Load Song..., New Song, Load Demo, Settings..., Help, Exit.";
+        }
+        helpForm.append(new StringItem("", helpText));
+        helpForm.addCommand(cmdOk);
+        helpForm.addCommand(cmdBack);
+        helpForm.setCommandListener(this);
+
+        // settings form (no descriptions under options)
+        settingsForm = new Form(L.t("Settings", "Настройки"));
+        startGroup = new ChoiceGroup(L.t("Start with", "Запуск"), Choice.EXCLUSIVE);
+        startGroup.append(L.t("Last session", "Прошлая сессия"), null);
+        startGroup.append(L.t("Demo song", "Демо-песня"), null);
+        startGroup.append(L.t("New song", "Новая песня"), null);
+        startGroup.setSelectedIndex(UIDraw.clamp(settings.startWith, 0, AppSettings.START_NEW_SONG), true);
+        settingsForm.append(startGroup);
+
+        langGroup = new ChoiceGroup(L.t("Language", "Язык"), Choice.EXCLUSIVE);
+        langGroup.append("English", null);
+        langGroup.append("Русский", null);
+        langGroup.setSelectedIndex(settings.language == L.RUSSIAN ? 1 : 0, true);
+        settingsForm.append(langGroup);
+
+        volumeGauge = new Gauge(volumeLabel(), true, AppSettings.VOLUME_LEVELS - 1,
+                UIDraw.clamp(settings.volumeLevel - 1, 0, AppSettings.VOLUME_LEVELS - 1));
+        settingsForm.append(volumeGauge);
+
+        swapGroup = new ChoiceGroup(L.t("Swap play and select actions", "Поменять местами Select и Play"), Choice.EXCLUSIVE);
+        swapGroup.append(L.t("Off", "Выкл"), null);
+        swapGroup.append(L.t("On", "Вкл"), null);
+        swapGroup.setSelectedIndex(settings.swapPlaySelect ? 1 : 0, true);
+        settingsForm.append(swapGroup);
+
+        settingsForm.addCommand(cmdOk);
+        settingsForm.addCommand(cmdBack);
+        settingsForm.setCommandListener(this);
+        settingsForm.setItemStateListener(this);
+
+        exitConfirmForm = new Form(L.t("Exit", "Выход"));
+        exitConfirmForm.append(new StringItem("", L.t("Exit MusicDJ?\nThe project is not saved.",
+                "Выйти из MusicDJ?\nПроект не сохранён.")));
+        exitConfirmForm.addCommand(cmdExitYes);
+        exitConfirmForm.addCommand(cmdCancel);
+        exitConfirmForm.setCommandListener(this);
+    }
+
+    private void rebuildForLanguage() {
+        Command[] old = new Command[]{cmdBlock, cmdPlay, cmdStop, cmdMore, cmdInsert, cmdBack,
+                cmdOk, cmdSave, cmdSelect, cmdCancel, cmdExitYes};
+        removeCommands(mainCanvas, old);
+        removeCommands(pickerCanvas, old);
+        removeCommands(actionMenuCanvas, old);
+        removeCommands(fileBrowserCanvas, old);
+        createCommands();
+        pickerCanvas.addCommand(cmdInsert);
+        pickerCanvas.addCommand(cmdBack);
+        buildForms();
+        updateMainCommands();
+        mainCanvas.repaint();
     }
 
     // ---------------------------------------------------------------- commands / modes
@@ -348,7 +440,7 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
             } else {
                 mainCanvas.addCommand(cmdSelect);
             }
-            if (mode == MainCanvas.MODE_PASTE_BLOCK) {
+            if (mainCanvas.isBackToFinishMode()) {
                 mainCanvas.addCommand(cmdBack);
             } else {
                 mainCanvas.addCommand(cmdCancel);
@@ -357,12 +449,10 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
         mainCanvas.repaint();
     }
 
-    /** Called by MainCanvas when a Select action switches one edit phase to another. */
     public void onEditModeChanged() {
         updateMainCommands();
     }
 
-    /** Confirm in a modal edit mode: left softkey Select/OK, center/fire, or digit 1. */
     public void mainEditPrimary() {
         if (mainCanvas == null) return;
         mainCanvas.primaryAction();
@@ -370,23 +460,20 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
         mainCanvas.repaint();
     }
 
-    /** Cancel edit mode: right softkey Cancel or digit 0. */
     public void mainEditCancel() {
         if (mainCanvas == null) return;
         if (mainCanvas.getMode() == MainCanvas.MODE_NORMAL) return;
         mainCanvas.cancelEditMode();
         updateMainCommands();
-        mainCanvas.setStatus("Cancelled");
+        mainCanvas.setStatus(L.t("Cancelled", "Отменено"));
     }
 
-    /** Right softkey Back in multi-select Paste applies all selected cells; otherwise cancels. */
     public void mainEditFinish() {
         if (mainCanvas == null) return;
-        if (mainCanvas.getMode() == MainCanvas.MODE_PASTE_BLOCK) {
-            // Pasted cells were applied immediately; Back just exits paste mode.
+        if (mainCanvas.isBackToFinishMode()) {
             mainCanvas.cancelEditMode();
             updateMainCommands();
-            mainCanvas.setStatus("Done");
+            mainCanvas.setStatus(L.t("Done", "Готово"));
         } else {
             mainEditCancel();
         }
@@ -425,11 +512,12 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
             actionMenuCanvas = new ActionMenuCanvas(this);
             actionMenuCanvas.setCommandListener(this);
         }
-        String title = (kind == ActionMenuCanvas.MENU_BARS) ? "Bars" : "Cells";
+        String title = (kind == ActionMenuCanvas.MENU_BARS) ? L.t("Bars", "Такты") : L.t("Cells", "Ячейки");
         String[] items = (kind == ActionMenuCanvas.MENU_BARS)
-                ? new String[]{"Remove", "Add", "Duplicate", "Copy Bar", "Paste Bar",
-                               "Play This Bar", "Play From This Bar"}
-                : new String[]{"Copy", "Paste", "Clear"};
+                ? new String[]{L.t("Remove", "Удалить"), L.t("Add", "Добавить"), L.t("Duplicate", "Дублировать"),
+                               L.t("Copy Bar", "Копировать такт"), L.t("Paste Bar", "Вставить такт"),
+                               L.t("Play This Bar", "Играть такт"), L.t("Play From This Bar", "Играть с такта")}
+                : new String[]{L.t("Copy", "Копировать"), L.t("Paste", "Вставить"), L.t("Clear", "Очистить")};
         actionMenuCanvas.open(title, items, kind);
         actionMenuCanvas.removeCommand(cmdSelect);
         actionMenuCanvas.removeCommand(cmdCancel);
@@ -438,14 +526,13 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
         display.setCurrent(actionMenuCanvas);
     }
 
-    /** Action chosen in the Bars/Blocks submenu; idx < 0 means Cancel. */
     public void actionMenuChoose(int idx) {
         if (actionMenuCanvas == null) return;
         if (idx < 0) {
             display.setCurrent(mainCanvas);
             updateMainCommands();
             mainCanvas.onSongChanged();
-            mainCanvas.setStatus("Cancelled");
+            mainCanvas.setStatus(L.t("Cancelled", "Отменено"));
             return;
         }
         int kind = actionMenuCanvas.getKind();
@@ -463,7 +550,7 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
                     display.setCurrent(mainCanvas);
                     updateMainCommands();
                     mainCanvas.onSongChanged();
-                    mainCanvas.setStatus("Bar clipboard is empty");
+                    mainCanvas.setStatus(L.t("Bar clipboard is empty", "Буфер тактов пуст"));
                     return;
                 }
                 startEditMode(MainCanvas.MODE_PASTE_BAR_SELECT);
@@ -488,7 +575,7 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
                     display.setCurrent(mainCanvas);
                     updateMainCommands();
                     mainCanvas.onSongChanged();
-                    mainCanvas.setStatus("Cell clipboard is empty");
+                    mainCanvas.setStatus(L.t("Cell clipboard is empty", "Буфер ячеек пуст"));
                     return;
                 }
                 startEditMode(MainCanvas.MODE_PASTE_BLOCK);
@@ -618,7 +705,8 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
         display.setCurrent(mainCanvas);
         mainCanvas.setCursor(inst, col);
         mainCanvas.onSongChanged();
-        mainCanvas.setStatus(INST_NAMES[inst] + " bar " + (col + 1) + " = cell " + blockId);
+        mainCanvas.setStatus(L.t(L.instName(inst) + " bar " + (col + 1) + " = cell " + blockId,
+                L.instName(inst) + " такт " + (col + 1) + " = ячейка " + blockId));
     }
 
     public void clearCellAndReturn(int inst, int col) {
@@ -628,13 +716,13 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
         display.setCurrent(mainCanvas);
         mainCanvas.setCursor(inst, col);
         mainCanvas.onSongChanged();
-        mainCanvas.setStatus(INST_NAMES[inst] + " bar " + (col + 1) + " cleared");
+        mainCanvas.setStatus(L.t(L.instName(inst) + " bar " + (col + 1) + " cleared",
+                L.instName(inst) + " такт " + (col + 1) + " очищен"));
     }
 
-    /** Builds playback MIDI according to Settings -> MIDI Playback. Save Song always uses SEM1. */
+    /** Playback is always plain MIDI (no SEM1); Save Song always writes full SEM1 MIDI. */
     private byte[] buildPlaybackMidi(Song s) {
-        boolean includeSem1 = (settings.midiMode == AppSettings.MIDI_MUSICDJ);
-        return MidiUtil.buildSongMidi(s, banks, includeSem1);
+        return MidiUtil.buildSongMidi(s, banks, false);
     }
 
     public void previewBlock(int inst, int blockId) {
@@ -659,31 +747,31 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
             if (one.tile[r][0] != 0) any = true;
         }
         if (!any) {
-            mainCanvas.setStatus("This bar is empty");
+            mainCanvas.setStatus(L.t("This bar is empty", "Этот такт пуст"));
             return;
         }
         byte[] midi = buildPlaybackMidi(one);
         if (midi == null) return;
         if (!startPlayback(midi, song.bpm, MidiUtil.TICKS_PER_BAR, false, true, col, true, 0)) {
-            mainCanvas.setStatus("MIDI audio unavailable");
+            mainCanvas.setStatus(L.t("MIDI audio unavailable", "MIDI-аудио недоступно"));
         }
     }
 
-    /** Play From This Bar: plays from the selected bar to the last non-empty bar (loops from that bar if Loop is On). */
     private void playFromBar(int startCol) {
         if (!banksOk) {
-            showAlert("MusicDJ", "Loop banks (DRUMS/BASS/COMP/ACC) could not be loaded.", AlertType.ERROR, null);
+            showAlert("MusicDJ", L.t("Loop banks (DRUMS/BASS/COMP/ACC) could not be loaded.",
+                    "Не удалось загрузить банки лупов (DRUMS/BASS/COMP/ACC)."), AlertType.ERROR, null);
             return;
         }
         int total = song.trimmedLength();
         if (total <= 0) {
-            mainCanvas.setStatus("Song is empty");
+            mainCanvas.setStatus(L.t("Song is empty", "Песня пуста"));
             return;
         }
         if (startCol < 0) startCol = 0;
         if (startCol >= song.cols) return;
         if (startCol >= total) {
-            mainCanvas.setStatus("Nothing to play from this bar");
+            mainCanvas.setStatus(L.t("Nothing to play from this bar", "С этого такта нечего играть"));
             return;
         }
         int subCols = total - startCol;
@@ -697,45 +785,47 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
         }
         byte[] midi = buildPlaybackMidi(sub);
         if (midi == null) {
-            mainCanvas.setStatus("Cannot build MIDI");
+            mainCanvas.setStatus(L.t("Cannot build MIDI", "Не удалось собрать MIDI"));
             return;
         }
         if (!startPlayback(midi, song.bpm, subCols * MidiUtil.TICKS_PER_BAR, loopMode, false, -1, true, startCol)) {
-            mainCanvas.setStatus("MIDI playback is not supported here");
-            showAlert("Audio", "MIDI playback (MMAPI audio/midi) is not available on this device/emulator. " +
-                    "Editing and MIDI export still work.", AlertType.WARNING, null);
+            mainCanvas.setStatus(L.t("MIDI playback is not supported here", "Проигрывание MIDI недоступно"));
+            showAlert(L.t("Audio", "Аудио"), L.t("MIDI playback (MMAPI audio/midi) is not available on this device/emulator. " +
+                    "Editing and MIDI export still work.", "Проигрывание MIDI (MMAPI audio/midi) недоступно на этом устройстве/эмуляторе. " +
+                    "Редактирование и сохранение MIDI работают."), AlertType.WARNING, null);
         }
     }
 
     // ---------------------------------------------------------------- playback
-    /** Center / fire / 5 in normal mode (and Menu -> Play/Stop): Play, or Stop while playing. */
     public void togglePlayStop() {
         if (playing) {
             finishPlayback();
-            mainCanvas.setStatus("Stopped");
+            mainCanvas.setStatus(L.t("Stopped", "Остановлено"));
             return;
         }
         if (mainCanvas != null && mainCanvas.getMode() != MainCanvas.MODE_NORMAL) {
             return;
         }
         if (!banksOk) {
-            showAlert("MusicDJ", "Loop banks (DRUMS/BASS/COMP/ACC) could not be loaded.", AlertType.ERROR, null);
+            showAlert("MusicDJ", L.t("Loop banks (DRUMS/BASS/COMP/ACC) could not be loaded.",
+                    "Не удалось загрузить банки лупов (DRUMS/BASS/COMP/ACC)."), AlertType.ERROR, null);
             return;
         }
         int len = song.trimmedLength();
         if (len <= 0) {
-            mainCanvas.setStatus("Song is empty - insert cells first");
+            mainCanvas.setStatus(L.t("Song is empty - insert cells first", "Песня пуста — сначала вставьте ячейки"));
             return;
         }
         byte[] midi = buildPlaybackMidi(song);
         if (midi == null) {
-            mainCanvas.setStatus("Cannot build MIDI");
+            mainCanvas.setStatus(L.t("Cannot build MIDI", "Не удалось собрать MIDI"));
             return;
         }
         if (!startPlayback(midi, song.bpm, len * MidiUtil.TICKS_PER_BAR, loopMode, false, -1, true, 0)) {
-            mainCanvas.setStatus("MIDI playback is not supported here");
-            showAlert("Audio", "MIDI playback (MMAPI audio/midi) is not available on this device/emulator. " +
-                    "Editing and MIDI export still work.", AlertType.WARNING, null);
+            mainCanvas.setStatus(L.t("MIDI playback is not supported here", "Проигрывание MIDI недоступно"));
+            showAlert(L.t("Audio", "Аудио"), L.t("MIDI playback (MMAPI audio/midi) is not available on this device/emulator. " +
+                    "Editing and MIDI export still work.", "Проигрывание MIDI (MMAPI audio/midi) недоступно на этом устройстве/эмуляторе. " +
+                    "Редактирование и сохранение MIDI работают."), AlertType.WARNING, null);
         }
     }
 
@@ -747,7 +837,7 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
         if (bpm > 200) bpm = 200;
         boolean ok;
         try {
-            ok = player.play(midi);
+            ok = player.play(midi, settings.volumePercent());
         } catch (Throwable t) {
             ok = false;
         }
@@ -826,13 +916,13 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
                 if (now - playStartMs >= playTotalMs) playStartMs = now;
                 boolean ok;
                 try {
-                    ok = player.play(playMidiBytes);
+                    ok = player.play(playMidiBytes, settings.volumePercent());
                 } catch (Throwable t) {
                     ok = false;
                 }
                 if (!ok) {
                     finishPlayback();
-                    mainCanvas.setStatus("Playback stopped");
+                    mainCanvas.setStatus(L.t("Playback stopped", "Проигрывание остановлено"));
                     return;
                 }
                 elapsed = System.currentTimeMillis() - playStartMs;
@@ -841,7 +931,8 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
                 boolean wasPreview = previewMode;
                 finishPlayback();
                 if (display.getCurrent() == mainCanvas) {
-                    mainCanvas.setStatus(wasPreview ? "Preview finished" : "Playback finished");
+                    mainCanvas.setStatus(wasPreview ? L.t("Preview finished", "Предпросмотр завершён")
+                            : L.t("Playback finished", "Проигрывание завершено"));
                 }
                 return;
             }
@@ -881,17 +972,20 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
         if (fs == null) {
             display.setCurrent(mainCanvas);
             mainCanvas.onSongChanged();
-            showAlert("Files", "File system (JSR-75 FileConnection) is not available on this device/emulator.",
+            showAlert(L.t("Files", "Файлы"), L.t("File system (JSR-75 FileConnection) is not available on this device/emulator.",
+                    "Файловая система (JSR-75 FileConnection) недоступна на этом устройстве/эмуляторе."),
                     AlertType.WARNING, mainCanvas);
             return;
         }
         if (purpose == FileBrowserCanvas.PURPOSE_SAVE_SONG) {
             if (!banksOk) {
-                showAlert("Save Song", "Loop banks are not loaded.", AlertType.ERROR, mainCanvas);
+                showAlert(L.t("Save Song", "Сохранить песню"), L.t("Loop banks are not loaded.", "Банки лупов не загружены."),
+                        AlertType.ERROR, mainCanvas);
                 return;
             }
             if (song.trimmedLength() <= 0) {
-                showAlert("Save Song", "Song is empty.", AlertType.ERROR, mainCanvas);
+                showAlert(L.t("Save Song", "Сохранить песню"), L.t("Song is empty.", "Песня пуста."),
+                        AlertType.ERROR, mainCanvas);
                 return;
             }
         }
@@ -899,7 +993,8 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
             fileBrowserCanvas = new FileBrowserCanvas(this);
             fileBrowserCanvas.setCommandListener(this);
         }
-        String title = (purpose == FileBrowserCanvas.PURPOSE_SAVE_SONG) ? "Save Song" : "Load Song";
+        String title = (purpose == FileBrowserCanvas.PURPOSE_SAVE_SONG)
+                ? L.t("Save Song", "Сохранить песню") : L.t("Load Song", "Загрузить песню");
         boolean ok;
         try {
             ok = fileBrowserCanvas.open(purpose, title, fs);
@@ -909,7 +1004,8 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
         if (!ok) {
             display.setCurrent(mainCanvas);
             mainCanvas.onSongChanged();
-            showAlert("Files", "Cannot access the file system (JSR-75 FileConnection).",
+            showAlert(L.t("Files", "Файлы"), L.t("Cannot access the file system (JSR-75 FileConnection).",
+                    "Не удалось получить доступ к файловой системе (JSR-75 FileConnection)."),
                     AlertType.WARNING, mainCanvas);
             return;
         }
@@ -920,39 +1016,35 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
         display.setCurrent(fileBrowserCanvas);
     }
 
-    /** Called by the file browser for the primary softkey (Select), center/fire and double-tap. */
     public void fileBrowserPrimary() {
         if (fileBrowserCanvas != null) fileBrowserCanvas.activateSelected();
     }
 
-    /** "Save here" item in the save-folder browser. */
     public void fileBrowserSaveHere() {
         if (fileBrowserCanvas == null) return;
         String dir = fileBrowserCanvas.getCurrentDir();
         if (dir == null) {
-            fileBrowserCanvas.showMessage("Open a folder first");
+            fileBrowserCanvas.showMessage(L.t("Open a folder first", "Сначала откройте папку"));
             return;
         }
         openSaveNameForm(dir);
     }
 
-    /** File selected in Load mode. */
     public void fileBrowserLoadFile(String url) {
         if (url != null) loadSongFromFile(url);
     }
 
-    /** Key 0 / Cancel in file browser. */
     public void fileBrowserCancel() {
         display.setCurrent(mainCanvas);
         updateMainCommands();
         mainCanvas.onSongChanged();
-        mainCanvas.setStatus("Cancelled");
+        mainCanvas.setStatus(L.t("Cancelled", "Отменено"));
     }
 
     private void openSaveNameForm(String dirUrl) {
         pendingSaveDir = dirUrl;
-        fileNameForm.setTitle("Save Song");
-        fileNameExtItem.setText(".mid (fixed)");
+        fileNameForm.setTitle(L.t("Save Song", "Сохранить песню"));
+        fileNameExtItem.setText(L.t(".mid (fixed)", ".mid (фикс.)"));
         String base = lastSaveBase;
         if (base == null || base.length() == 0) base = "MusicDJ";
         fileNameField.setString(base);
@@ -987,22 +1079,23 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
             base = base.substring(0, base.length() - ext.length()).trim();
         }
         if (!isValidBaseName(base)) {
-            showAlert("Save Song", "Enter a valid file name (1-48 chars; no / \\ : * ? \" < > |).",
+            showAlert(L.t("Save Song", "Сохранить песню"), L.t("Enter a valid file name (1-48 chars; no / \\ : * ? \" < > |).",
+                    "Введите корректное имя файла (1–48 символов; без / \\ : * ? \" < > |)."),
                     AlertType.WARNING, fileNameForm);
             return;
         }
         String fileName = base + ext;
         String url = pendingSaveDir + FileUtil.encodeName(fileName);
         if (!banksOk) {
-            showAlert("Save Song", "Loop banks are not loaded.", AlertType.ERROR, fileNameForm);
+            showAlert(L.t("Save Song", "Сохранить песню"), L.t("Loop banks are not loaded.", "Банки лупов не загружены."),
+                    AlertType.ERROR, fileNameForm);
             return;
         }
         if (song.trimmedLength() <= 0) {
-            showAlert("Save Song", "Song is empty.", AlertType.ERROR, fileNameForm);
+            showAlert(L.t("Save Song", "Сохранить песню"), L.t("Song is empty.", "Песня пуста."),
+                    AlertType.ERROR, fileNameForm);
             return;
         }
-        // Save Song does not depend on Settings -> MIDI Playback. By default it writes full
-        // MusicDJ MIDI with SEM1; only this form's "Save plain MIDI" checkbox strips SEM1.
         boolean plain = false;
         try {
             plain = plainMidiGroup.isSelected(0);
@@ -1010,7 +1103,8 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
         }
         byte[] data = MidiUtil.buildSongMidi(song, banks, !plain);
         if (data == null) {
-            showAlert("Save Song", "Cannot build MIDI.", AlertType.ERROR, fileNameForm);
+            showAlert(L.t("Save Song", "Сохранить песню"), L.t("Cannot build MIDI.", "Не удалось собрать MIDI."),
+                    AlertType.ERROR, fileNameForm);
             return;
         }
         try {
@@ -1018,16 +1112,19 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
             if (fs == null) throw new Exception("FileConnection (JSR-75) unavailable");
             fs.save(url, data);
         } catch (Throwable t) {
-            showAlert("Save failed", "Cannot write file:\n" + FileUtil.displayPath(url) + "\n" + t.toString(),
-                    AlertType.ERROR, fileNameForm);
+            showAlert(L.t("Save failed", "Ошибка сохранения"), L.t("Cannot write file:\n", "Не удалось записать файл:\n") +
+                    FileUtil.displayPath(url) + "\n" + t.toString(), AlertType.ERROR, fileNameForm);
             return;
         }
         lastSaveBase = base;
         markSongSaved();
         mainCanvas.onSongChanged();
-        mainCanvas.setStatus("Saved " + fileName + (plain ? " (plain)" : ""));
-        Alert a = new Alert("Save Song", "Saved " + data.length + " bytes\n" + FileUtil.displayPath(url) +
-                (plain ? "\n(plain MIDI, no SEM1)" : ""), null, AlertType.INFO);
+        mainCanvas.setStatus(L.t("Saved " + fileName + (plain ? " (plain)" : ""),
+                "Сохранено: " + fileName + (plain ? " (простой MIDI)" : "")));
+        Alert a = new Alert(L.t("Save Song", "Сохранить песню"),
+                L.t("Saved " + data.length + " bytes\n", "Сохранено " + data.length + " байт\n") +
+                FileUtil.displayPath(url) + (plain ? L.t("\n(plain MIDI, no SEM1)", "\n(простой MIDI, без SEM1)") : ""),
+                null, AlertType.INFO);
         a.setTimeout(1800);
         display.setCurrent(a, mainCanvas);
     }
@@ -1057,7 +1154,9 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
                 ok = MdjCodec.fromBytes(data, tmp);
             }
             if (!ok) {
-                showAlert("Load Song", "Not a MusicDJ project (.mdj) or MusicDJ MIDI with SEM1 chunk (.mid).",
+                showAlert(L.t("Load Song", "Загрузить песню"),
+                        L.t("Not a MusicDJ project (.mdj) or MusicDJ MIDI with SEM1 chunk (.mid).",
+                           "Это не проект MusicDJ (.mdj) и не MIDI MusicDJ с чанком SEM1 (.mid)."),
                         AlertType.WARNING, fileBrowserCanvas);
                 return;
             }
@@ -1068,28 +1167,28 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
             display.setCurrent(mainCanvas);
             updateMainCommands();
             mainCanvas.onSongChanged();
-            mainCanvas.setStatus("Loaded " + FileUtil.baseName(url));
+            mainCanvas.setStatus(L.t("Loaded " + FileUtil.baseName(url), "Загружено: " + FileUtil.baseName(url)));
         } catch (Throwable t) {
-            showAlert("Load failed", "Cannot read file:\n" + FileUtil.displayPath(url) + "\n" + t.toString(),
-                    AlertType.ERROR, fileBrowserCanvas);
+            showAlert(L.t("Load failed", "Ошибка загрузки"), L.t("Cannot read file:\n", "Не удалось прочитать файл:\n") +
+                    FileUtil.displayPath(url) + "\n" + t.toString(), AlertType.ERROR, fileBrowserCanvas);
         }
     }
 
     // ---------------------------------------------------------------- UI actions
     public void openOptions() {
-        List l = new List("Menu", Choice.IMPLICIT);
-        l.append(playing ? "Stop" : "Play", null);
-        l.append("Tempo... (" + song.bpm + " BPM)", null);
-        l.append("Bars...", null);
-        l.append("Cells...", null);
-        l.append("Loop: " + (loopMode ? "On" : "Off"), null);
-        l.append("Save Song...", null);
-        l.append("Load Song...", null);
-        l.append("New Song", null);
-        l.append("Load Demo", null);
-        l.append("Settings...", null);
-        l.append("Help / About", null);
-        l.append("Exit", null);
+        List l = new List(L.t("Menu", "Меню"), Choice.IMPLICIT);
+        l.append(playing ? L.t("Stop", "Стоп") : L.t("Play", "Играть"), null);
+        l.append(L.t("Tempo... (" + song.bpm + " BPM)", "Темп... (" + song.bpm + " BPM)"), null);
+        l.append(L.t("Bars...", "Такты..."), null);
+        l.append(L.t("Cells...", "Ячейки..."), null);
+        l.append(L.t("Loop: " + (loopMode ? "On" : "Off"), "Цикл: " + (loopMode ? "Вкл" : "Выкл")), null);
+        l.append(L.t("Save Song...", "Сохранить песню..."), null);
+        l.append(L.t("Load Song...", "Загрузить песню..."), null);
+        l.append(L.t("New Song", "Новая песня"), null);
+        l.append(L.t("Load Demo", "Загрузить демо"), null);
+        l.append(L.t("Settings...", "Настройки..."), null);
+        l.append(L.t("Help / About", "Справка"), null);
+        l.append(L.t("Exit", "Выход"), null);
         l.addCommand(cmdSelect);
         l.addCommand(cmdBack);
         l.setCommandListener(this);
@@ -1099,12 +1198,6 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
 
     private void openSettings() {
         stopPlaybackInternal();
-        try {
-            startGroup.setSelectedIndex(UIDraw.clamp(settings.startWith, 0, AppSettings.START_NEW_SONG), true);
-            midiGroup.setSelectedIndex(UIDraw.clamp(settings.midiMode, 0, AppSettings.MIDI_PLAIN), true);
-            swapGroup.setSelectedIndex(settings.swapPlaySelect ? 1 : 0, true);
-        } catch (Throwable t) {
-        }
         display.setCurrent(settingsForm);
     }
 
@@ -1112,7 +1205,7 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
         stopPlaybackInternal();
         int v = UIDraw.clamp(song.bpm - 50, 0, 150);
         tempoGauge.setValue(v);
-        tempoGauge.setLabel("BPM: " + song.bpm);
+        tempoGauge.setLabel(tempoLabel());
         display.setCurrent(tempoForm);
     }
 
@@ -1143,7 +1236,6 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
         return false;
     }
 
-    /** Exit: if the project differs from the last saved/loaded state, ask for confirmation. */
     private void requestExit() {
         if (isSongUnsaved()) {
             display.setCurrent(exitConfirmForm);
@@ -1230,20 +1322,20 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
             case OPT_LOOP:
                 loopMode = !loopMode;
                 ProjectStore.saveLoopPref(loopMode);
-                msg = loopMode ? "Loop playback on" : "Loop playback off";
+                msg = loopMode ? L.t("Loop playback on", "Цикл включён") : L.t("Loop playback off", "Цикл выключен");
                 break;
             case OPT_NEW:
                 song.reset(15);
                 song.bpm = 80;
                 mainCanvas.setCursor(0, 0);
                 markSongSaved();
-                msg = "New song";
+                msg = L.t("New song", "Новая песня");
                 break;
             case OPT_DEMO:
                 loadDemoToSong();
                 mainCanvas.setCursor(0, 0);
                 markSongSaved();
-                msg = "Demo loaded";
+                msg = L.t("Demo loaded", "Демо загружено");
                 break;
             default:
                 break;
@@ -1274,25 +1366,39 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
             if (v > 200) v = 200;
             if (v != song.bpm) {
                 song.bpm = v;
-                tempoGauge.setLabel("BPM: " + song.bpm);
+                tempoGauge.setLabel(tempoLabel());
             }
         } else if (item == startGroup) {
             int idx = startGroup.getSelectedIndex();
-            if (idx >= 0 && idx <= AppSettings.START_NEW_SONG) {
+            if (idx >= 0 && idx <= AppSettings.START_NEW_SONG && settings.startWith != idx) {
                 settings.startWith = idx;
                 settings.save();
             }
-        } else if (item == midiGroup) {
-            int idx = midiGroup.getSelectedIndex();
-            if (idx >= 0 && idx <= AppSettings.MIDI_PLAIN) {
-                settings.midiMode = idx;
+        } else if (item == langGroup) {
+            int idx = langGroup.getSelectedIndex();
+            int nl = (idx == 1) ? L.RUSSIAN : L.ENGLISH;
+            if (nl != settings.language) {
+                settings.language = nl;
+                L.language = nl;
+                settings.save();
+                rebuildForLanguage();
+                display.setCurrent(settingsForm);
+            }
+        } else if (item == volumeGauge) {
+            int lv = volumeGauge.getValue() + 1;
+            if (lv >= 1 && lv <= AppSettings.VOLUME_LEVELS && settings.volumeLevel != lv) {
+                settings.volumeLevel = lv;
+                volumeGauge.setLabel(volumeLabel());
                 settings.save();
             }
         } else if (item == swapGroup) {
             int idx = swapGroup.getSelectedIndex();
-            settings.swapPlaySelect = (idx == 1);
-            settings.save();
-            updateMainCommands();
+            boolean sw = (idx == 1);
+            if (settings.swapPlaySelect != sw) {
+                settings.swapPlaySelect = sw;
+                settings.save();
+                updateMainCommands();
+            }
         }
     }
 
@@ -1369,7 +1475,7 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
                 display.setCurrent(mainCanvas);
                 updateMainCommands();
                 mainCanvas.onSongChanged();
-                mainCanvas.setStatus("Tempo: " + song.bpm + " BPM");
+                mainCanvas.setStatus(L.t("Tempo: " + song.bpm + " BPM", "Темп: " + song.bpm + " BPM"));
             }
             return;
         }
@@ -1397,7 +1503,7 @@ public class MusicDJMidlet extends MIDlet implements CommandListener, ItemStateL
                 display.setCurrent(mainCanvas);
                 updateMainCommands();
                 mainCanvas.onSongChanged();
-                mainCanvas.setStatus("Settings saved");
+                mainCanvas.setStatus(L.t("Settings saved", "Настройки сохранены"));
             }
             return;
         }

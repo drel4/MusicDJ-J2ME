@@ -191,7 +191,7 @@ public class MainCanvas extends Canvas {
         if (mode == MODE_REMOVE_BAR) {
             int col = cursorCol;
             if (s.cols <= 1) {
-                setStatus("Cannot remove the last bar");
+                setStatus(L.t("Cannot remove the last bar", "Нельзя удалить последний такт"));
                 return;
             }
             for (int c = col; c < s.cols - 1; c++) {
@@ -200,7 +200,10 @@ public class MainCanvas extends Canvas {
             for (int r = 0; r < 4; r++) s.tile[r][s.cols - 1] = 0;
             s.cols--;
             cursorCol = UIDraw.clamp(col, 0, s.cols - 1);
-            finishMode("Removed bar " + (col + 1));
+            // Multi-remove: stay in mode; Back exits (changes are already applied)
+            ensureCursorVisible();
+            setStatus(L.t("Removed bar " + (col + 1), "Такт " + (col + 1) + " удалён"));
+            repaint();
             return;
         }
 
@@ -214,7 +217,7 @@ public class MainCanvas extends Canvas {
             }
             s.cols = target;
             cursorCol = target - 1;
-            finishMode("Bars: " + target);
+            finishMode(L.t("Bars: " + target, "Тактов: " + target));
             return;
         }
 
@@ -231,7 +234,7 @@ public class MainCanvas extends Canvas {
 
         if (mode == MODE_DUPLICATE_SIDE) {
             if (s.cols >= Song.MAX_COLS) {
-                setStatus("Maximum number of bars reached");
+                setStatus(L.t("Maximum number of bars reached", "Достигнут максимум тактов"));
                 return;
             }
             int src = dupSourceCol;
@@ -244,7 +247,12 @@ public class MainCanvas extends Canvas {
             for (int r = 0; r < 4; r++) s.tile[r][insertAt] = vals[r];
             s.cols++;
             cursorCol = insertAt;
-            finishMode("Duplicated bar " + (src + 1) + (dupAfter ? " after" : " before"));
+            // Multi-duplicate: back to column selection, stay in mode; Back exits
+            mode = MODE_DUPLICATE_SELECT;
+            ensureCursorVisible();
+            midiAfterAction();
+            setStatus(L.t("Duplicated bar " + (src + 1) + (dupAfter ? " after" : " before"), "Такт " + (src + 1) + (dupAfter ? " продублирован после" : " продублирован перед")));
+            repaint();
             return;
         }
 
@@ -253,7 +261,7 @@ public class MainCanvas extends Canvas {
             int[] vals = new int[4];
             for (int r = 0; r < 4; r++) vals[r] = s.tile[r][col];
             midlet.setBarClipboard(vals);
-            finishMode("Copied bar " + (col + 1));
+            finishMode(L.t("Copied bar " + (col + 1), "Такт " + (col + 1) + " скопирован"));
             return;
         }
 
@@ -272,11 +280,15 @@ public class MainCanvas extends Canvas {
                 // Here: put the copied bar into the selected bar (replace its 4 tracks)
                 for (int r = 0; r < 4; r++) s.tile[r][target] = midlet.getBarClip(r);
                 cursorCol = target;
-                finishMode("Pasted bar into " + (target + 1));
+                mode = MODE_PASTE_BAR_SELECT;
+                ensureCursorVisible();
+                midiAfterAction();
+                setStatus(L.t("Pasted bar into " + (target + 1), "Такт вставлен в " + (target + 1)));
+                repaint();
                 return;
             }
             if (s.cols >= Song.MAX_COLS) {
-                setStatus("Maximum number of bars reached");
+                setStatus(L.t("Maximum number of bars reached", "Достигнут максимум тактов"));
                 return;
             }
             int insertAt = (pastePos == 2) ? target + 1 : target;
@@ -286,14 +298,18 @@ public class MainCanvas extends Canvas {
             for (int r = 0; r < 4; r++) s.tile[r][insertAt] = midlet.getBarClip(r);
             s.cols++;
             cursorCol = insertAt;
-            finishMode("Pasted bar " + (pastePos == 2 ? "after " : "before ") + (target + 1));
+            mode = MODE_PASTE_BAR_SELECT;
+            ensureCursorVisible();
+            midiAfterAction();
+            setStatus(L.t("Pasted bar " + (pastePos == 2 ? "after " : "before ") + (target + 1), "Такт вставлен " + (pastePos == 2 ? "после " : "перед ") + (target + 1)));
+            repaint();
             return;
         }
 
         if (mode == MODE_COPY_BLOCK) {
             int v = s.tile[cursorRow][cursorCol];
             midlet.setClipboardValue(v);
-            finishMode(v != 0 ? ("Copied cell " + v) : "Copied empty cell");
+            finishMode(v != 0 ? L.t("Copied cell " + v, "Скопирована ячейка " + v) : L.t("Copied empty cell", "Скопирована пустая ячейка"));
             return;
         }
 
@@ -305,11 +321,22 @@ public class MainCanvas extends Canvas {
         }
 
         if (mode == MODE_CLEAR_BLOCK) {
-            boolean was = s.tile[cursorRow][cursorCol] != 0;
+            // Multi-clear: clear immediately, stay in mode; Back exits
             s.tile[cursorRow][cursorCol] = 0;
-            finishMode(was ? "Cell cleared" : "Cell was already empty");
+            repaint();
             return;
         }
+    }
+
+    private void midiAfterAction() {
+        midlet.onEditModeChanged();
+    }
+
+    /** Modes where actions apply immediately and the right softkey is Back (exit mode). */
+    public boolean isBackToFinishMode() {
+        return mode == MODE_PASTE_BLOCK || mode == MODE_CLEAR_BLOCK || mode == MODE_REMOVE_BAR ||
+                mode == MODE_DUPLICATE_SELECT || mode == MODE_DUPLICATE_SIDE ||
+                mode == MODE_PASTE_BAR_SELECT || mode == MODE_PASTE_BAR_SIDE;
     }
 
     private void finishMode(String msg) {
@@ -506,7 +533,7 @@ public class MainCanvas extends Canvas {
                 int nr = (cursorRow + dr + 4) % 4;
                 if (nr != cursorRow) {
                     cursorRow = nr;
-                    if (mode == MODE_NORMAL) setStatus("Row: " + MusicDJMidlet.INST_NAMES[cursorRow]);
+                    if (mode == MODE_NORMAL) setStatus(L.t("Row: ", "Дорожка: ") + L.instName(cursorRow));
                 }
             } else {
                 cursorRow = (cursorRow + dr + 4) % 4;
@@ -524,16 +551,23 @@ public class MainCanvas extends Canvas {
 
     // ---------------------------------------------------------------- painting
     private String modeHint() {
-        if (mode == MODE_REMOVE_BAR) return "Remove bar";
-        if (mode == MODE_ADD_BARS) return "Add bars: " + addTargetCols;
-        if (mode == MODE_DUPLICATE_SELECT) return "Duplicate bar";
-        if (mode == MODE_DUPLICATE_SIDE) return "Duplicate " + (dupAfter ? "after" : "before");
-        if (mode == MODE_COPY_BAR) return "Copy bar";
-        if (mode == MODE_PASTE_BAR_SELECT) return "Paste bar";
-        if (mode == MODE_PASTE_BAR_SIDE) return "Paste " + (pastePos == 0 ? "before" : (pastePos == 1 ? "here" : "after"));
-        if (mode == MODE_COPY_BLOCK) return "Copy cell";
-        if (mode == MODE_PASTE_BLOCK) return "Paste cell " + editClip;
-        if (mode == MODE_CLEAR_BLOCK) return "Clear cell";
+        if (mode == MODE_REMOVE_BAR) return L.t("Remove bar", "Удалить такт");
+        if (mode == MODE_ADD_BARS) return L.t("Add bars: " + addTargetCols, "Добавить такты: " + addTargetCols);
+        if (mode == MODE_DUPLICATE_SELECT) return L.t("Duplicate bar", "Дублировать такт");
+        if (mode == MODE_DUPLICATE_SIDE) {
+            return L.t("Duplicate " + (dupAfter ? "after" : "before"),
+                    "Дублировать " + (dupAfter ? "после" : "перед"));
+        }
+        if (mode == MODE_COPY_BAR) return L.t("Copy bar", "Копировать такт");
+        if (mode == MODE_PASTE_BAR_SELECT) return L.t("Paste bar", "Вставить такт");
+        if (mode == MODE_PASTE_BAR_SIDE) {
+            String en = "Paste " + (pastePos == 0 ? "before" : (pastePos == 1 ? "here" : "after"));
+            String ru = "Вставка " + (pastePos == 0 ? "до" : (pastePos == 1 ? "сюда" : "после"));
+            return L.t(en, ru);
+        }
+        if (mode == MODE_COPY_BLOCK) return L.t("Copy cell", "Копировать ячейку");
+        if (mode == MODE_PASTE_BLOCK) return L.t("Paste cell " + editClip, "Вставить ячейку " + editClip);
+        if (mode == MODE_CLEAR_BLOCK) return L.t("Clear cell", "Очистить ячейку");
         return null;
     }
 
@@ -569,13 +603,13 @@ public class MainCanvas extends Canvas {
         String rightText;
         int rightColor = UIDraw.C_TEMPO_TEXT;
         if (mode == MODE_ADD_BARS) {
-            rightText = "Bars: " + addTargetCols;
+            rightText = L.t("Bars: " + addTargetCols, "Тактов: " + addTargetCols);
             rightColor = 0xffd27a;
         } else if (mode == MODE_DUPLICATE_SIDE) {
-            rightText = dupAfter ? "Dup after" : "Dup before";
+            rightText = L.t(dupAfter ? "Dup after" : "Dup before", dupAfter ? "Дубль после" : "Дубль до");
             rightColor = 0xffd27a;
         } else if (mode == MODE_PASTE_BAR_SIDE) {
-            rightText = (pastePos == 0) ? "Paste before" : (pastePos == 1 ? "Paste here" : "Paste after");
+            rightText = L.t((pastePos == 0) ? "Paste before" : (pastePos == 1 ? "Paste here" : "Paste after"), (pastePos == 0) ? "Вставка до" : (pastePos == 1 ? "Вставка сюда" : "Вставка после"));
             rightColor = 0xffd27a;
         } else {
             rightText = song.bpm + " BPM";
@@ -671,14 +705,7 @@ public class MainCanvas extends Canvas {
                 }
 
                 // cell content
-                if (mode == MODE_CLEAR_BLOCK && cellSel) {
-                    if (tile > 0) {
-                        UIDraw.drawDangerBubble(g, cx, cy, bubbleD, tile);
-                    } else {
-                        g.setColor(0xff6b5a);
-                        g.fillRect(cx - 2, cy - 2, 4, 4);
-                    }
-                } else if (tile == 0) {
+                if (tile == 0) {
                     g.setColor(UIDraw.C_DOT);
                     if (colW >= 16) {
                         g.fillRect(cx - 4, cy, 2, 1);
@@ -779,7 +806,7 @@ public class MainCanvas extends Canvas {
                 } else if (oneLine && (act == Canvas.UP || act == Canvas.DOWN)) {
                     // small screens: let the user scroll instrument rows while playback continues
                     cursorRow = (cursorRow + (act == Canvas.UP ? 3 : 1)) % 4;
-                    setStatus("Row: " + MusicDJMidlet.INST_NAMES[cursorRow]);
+                    setStatus(L.t("Row: ", "Дорожка: ") + L.instName(cursorRow));
                     repaint();
                 }
                 return;
@@ -834,11 +861,11 @@ public class MainCanvas extends Canvas {
                 int act = getGameAction(keyCode);
                 if (act == Canvas.UP) {
                     cursorRow = (cursorRow + 3) % 4;
-                    setStatus("Row: " + MusicDJMidlet.INST_NAMES[cursorRow]);
+                    setStatus(L.t("Row: ", "Дорожка: ") + L.instName(cursorRow));
                     repaint();
                 } else if (act == Canvas.DOWN) {
                     cursorRow = (cursorRow + 1) % 4;
-                    setStatus("Row: " + MusicDJMidlet.INST_NAMES[cursorRow]);
+                    setStatus(L.t("Row: ", "Дорожка: ") + L.instName(cursorRow));
                     repaint();
                 }
             }
@@ -858,7 +885,7 @@ public class MainCanvas extends Canvas {
         if (mode == MODE_NORMAL && midlet.isPlaying()) {
             if (oneLine && x < iconW && y >= rowsTop && (footerH == 0 || y < h - footerH - 2)) {
                 cursorRow = (cursorRow + 1) % 4;
-                setStatus("Row: " + MusicDJMidlet.INST_NAMES[cursorRow]);
+                setStatus(L.t("Row: ", "Дорожка: ") + L.instName(cursorRow));
                 repaint();
             }
             return;
@@ -894,7 +921,7 @@ public class MainCanvas extends Canvas {
             if (x < iconW) {
                 if (isInsertSideMode()) return;
                 cursorRow = (cursorRow + 1) % 4;
-                if (mode == MODE_NORMAL) setStatus("Row: " + MusicDJMidlet.INST_NAMES[cursorRow]);
+                if (mode == MODE_NORMAL) setStatus(L.t("Row: ", "Дорожка: ") + L.instName(cursorRow));
                 repaint();
                 return;
             }

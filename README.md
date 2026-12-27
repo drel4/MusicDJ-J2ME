@@ -12,6 +12,18 @@ MusicDJ was something cool for me, but it was exclusive to some models of Sony E
 
 MusicDJ J2ME resolves everything for me, it uses original packed .mid loop banks from Original MusicDJ, opens MusicDJ-composed midis and saves them in the same way (so it should open in Original MusicDJ), also adds some new things for faster composing.
 
+## Features
+- Original MusicDJ loop banks (`DRUMS.MID`, `BASS.MID`, `COMP.MID`, `ACC.MID`) and demo song from the K750 firmware.
+- 4 tracks × up to 64 bars, wrap-around navigation, category-colored cells, one-line mode on small screens.
+- **Bars...** menu (`#`): Remove, Add, Duplicate, Copy Bar, Paste Bar (Before / Here / After), Play This Bar, Play From This Bar.
+- **Cells...** menu (`*`): Copy, Paste, Clear. Copy is single; Paste cells, Clear cells, Remove bars, Duplicate bars and Paste Bar are multi modes: changes are applied immediately on each selection — press **Back** (right softkey) to exit the mode.
+- **Settings**: Start with (Last session / Demo song / New song), Language (English / Русский), Volume (slider, 10 levels), Swap play and select actions.
+- **English / Russian UI** (menus, statuses, picker, file browser, help, softkey labels).
+- **Playback** always uses plain MIDI without the `SEM1` chunk; `Save Song...` writes MusicDJ-compatible `.mid` with `SEM1` by default (optional checkbox saves plain MIDI without `SEM1`).
+- **Load Song...** reads `.mid` with `SEM1` and `.mdj` projects (JSON / legacy binary MDJ1); `.mdj` saving was removed.
+- JSR-75 file browser (`..`, `[DIR] Name`, files, `Save here`), MMAPI sound with 10-level volume, RMS autosave/settings/loop state, Exit confirmation when the project has unsaved changes.
+- Export of the bundled demo is byte-identical to the original `MusicDJ Demo.mid`.
+
 ## Requirements
 ### Build requirements
 - **JDK 8** — `javac` must support `-source 1.3 -target 1.1` (JDK 8 does). `jar` is also used.
@@ -88,11 +100,12 @@ Build outputs are also compatible with any MIDP 2.0 device; the layout adapts to
 | Swap play/select | Settings → `Swap play and select actions` (main screen only: left softkey ↔ Play/Stop, center ↔ Select) |
 | During playback | left softkey is always `Stop`, center also stops; right softkey `Menu` |
 | Menu | right softkey `Menu` |
-| Bars... | `#` or `Menu → Bars...` (digits 1–7 in the submenu trigger actions immediately, 0 cancels) |
-| Cells... | `*` or `Menu → Cells...` (digits 1–3 trigger actions immediately, 0 cancels) |
+| Bars... | `#` or `Menu → Bars...` (digits 1–7 trigger actions immediately, 0 cancels). Remove / Duplicate / Paste Bar apply immediately and stay active; **Back** exits. Add uses OK / Cancel. |
+| Cells... | `*` or `Menu → Cells...` (digits 1–3 trigger actions immediately, 0 cancels). Copy is single; Paste and Clear apply immediately and stay active; **Back** exits. |
+| Settings | `Menu → Settings...`: Start with, Language (English / Русский), Volume slider 1/10–10/10, Swap play and select actions |
 | Move | arrows with wrap-around; on small one-line screens Up/Down switch instrument row (also during playback) |
 | Picker | `1`–`4` categories, arrows, `*` preview, `Insert`/`Back` |
-| Save / Load | `Menu → Save Song...` / `Load Song...` (file browser: Select opens folders / `Save here` / loads file; Cancel right) |
+| Save / Load | `Menu → Save Song...` / `Load Song...` (file browser: Select opens folders / `Save here` / loads file; Cancel right). Save writes SEM1 MIDI unless the plain-MIDI checkbox is ticked. |
 | Loop | `Menu → Loop` (default Off, remembered) |
 | Exit | `Menu → Exit` (asks confirmation if project has unsaved changes) |
 
@@ -106,8 +119,14 @@ tools/make_icons.py      optional icon PNG generator (Pillow)
 build.bat                javac 1.3 -> preverify -> jar/jad
 test_export.bat          desktop verification after build
 build_manifest.txt       JAR manifest
-dist/                    prebuilt MusicDJ.jar and MusicDJ.jad
+dist/                    build output (MusicDJ.jar / MusicDJ.jad), published in GitHub Releases
 ```
+
+## Notes
+- Playback always sends plain MIDI (no `SEM1`) to the MMAPI `audio/midi` player, regardless of Save Song settings.
+- `Volume` is a 10-step slider (10%–100%) applied through MMAPI `VolumeControl` when supported.
+- RMS stores: `MusicDJSet2` (settings), `MusicDJLoop` (Loop toggle, default Off), `MusicDJ` (session autosave).
+- SHP VM fix: `FileConnection` is opened with `Connector.READ_WRITE` before `exists()/create()/truncate()`, with a safe `WRITE`-only fallback.
 
 ## License
 WTFPL — Do What The Fuck You Want To Public License, Version 2. See [LICENSE](LICENSE).

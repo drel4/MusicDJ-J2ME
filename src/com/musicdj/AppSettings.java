@@ -4,9 +4,8 @@ import javax.microedition.rms.InvalidRecordIDException;
 import javax.microedition.rms.RecordStore;
 
 /**
- * Persistent application settings (RMS "MusicDJSet"):
- *  record 1 = 2 bytes: startWith, midiMode
- *  record 2 = 1 byte:  swapPlaySelect (Settings -> "Swap play and select actions")
+ * Persistent application settings (RMS "MusicDJSet2", record 1: 4 bytes):
+ *   startWith, language, volumeLevel (1..10), swapPlaySelect.
  * Loop is NOT stored here (it lives in Menu -> Loop, RMS MusicDJLoop via ProjectStore).
  */
 public class AppSettings {
@@ -14,17 +13,21 @@ public class AppSettings {
     public static final int START_DEMO_SONG = 1;
     public static final int START_NEW_SONG = 2;
 
-    public static final int MIDI_MUSICDJ = 0; // playback MIDI with SEM1 chunk (also the export format)
-    public static final int MIDI_PLAIN = 1;   // playback MIDI without SEM1 chunk (plain SMF)
+    public static final int VOLUME_LEVELS = 10;
 
-    public static final String[] START_LABELS = {"Last session", "Demo song", "New song"};
-    public static final String[] MIDI_LABELS = {"MusicDJ (SEM1)", "Plain MIDI"};
-
-    private static final String RS_NAME = "MusicDJSet";
+    private static final String RS_NAME = "MusicDJSet2";
 
     public int startWith = START_LAST_SESSION;
-    public int midiMode = MIDI_MUSICDJ;
+    public int language = L.ENGLISH;
+    public int volumeLevel = VOLUME_LEVELS; // 1..10, default max
     public boolean swapPlaySelect = false;
+
+    public int volumePercent() {
+        int lv = volumeLevel;
+        if (lv < 1) lv = 1;
+        if (lv > VOLUME_LEVELS) lv = VOLUME_LEVELS;
+        return lv * 100 / VOLUME_LEVELS;
+    }
 
     public static AppSettings load() {
         AppSettings s = new AppSettings();
@@ -33,17 +36,16 @@ public class AppSettings {
             rs = RecordStore.openRecordStore(RS_NAME, false);
             if (rs.getNumRecords() >= 1) {
                 byte[] data = rs.getRecord(1);
-                if (data != null && data.length >= 2) {
+                if (data != null && data.length >= 4) {
                     int a = data[0] & 0xff;
-                    int b = data[1] & 0xff;
+                    int lang = data[1] & 0xff;
+                    int vol = data[2] & 0xff;
+                    int sw = data[3] & 0xff;
                     if (a >= 0 && a <= START_NEW_SONG) s.startWith = a;
-                    if (b >= 0 && b <= MIDI_PLAIN) s.midiMode = b;
-                    else if (b > MIDI_PLAIN) s.midiMode = MIDI_PLAIN;
+                    if (lang == L.ENGLISH || lang == L.RUSSIAN) s.language = lang;
+                    if (vol >= 1 && vol <= VOLUME_LEVELS) s.volumeLevel = vol;
+                    s.swapPlaySelect = (sw != 0);
                 }
-            }
-            if (rs.getNumRecords() >= 2) {
-                byte[] d2 = rs.getRecord(2);
-                if (d2 != null && d2.length >= 1) s.swapPlaySelect = ((d2[0] & 0xff) != 0);
             }
         } catch (Throwable t) {
             // defaults
@@ -61,9 +63,22 @@ public class AppSettings {
     public void save() {
         RecordStore rs = null;
         try {
+            byte[] data = new byte[]{
+                (byte) startWith,
+                (byte) language,
+                (byte) volumeLevel,
+                (byte) (swapPlaySelect ? 1 : 0)
+            };
             rs = RecordStore.openRecordStore(RS_NAME, true);
-            writeRecord(rs, 1, new byte[]{(byte) startWith, (byte) midiMode});
-            writeRecord(rs, 2, new byte[]{(byte) (swapPlaySelect ? 1 : 0)});
+            if (rs.getNumRecords() >= 1) {
+                try {
+                    rs.setRecord(1, data, 0, data.length);
+                } catch (InvalidRecordIDException e) {
+                    rs.addRecord(data, 0, data.length);
+                }
+            } else {
+                rs.addRecord(data, 0, data.length);
+            }
         } catch (Throwable t) {
             // ignore storage errors
         } finally {
@@ -72,22 +87,6 @@ public class AppSettings {
                     rs.closeRecordStore();
                 } catch (Throwable t) {
                 }
-            }
-        }
-    }
-
-    private static void writeRecord(RecordStore rs, int id, byte[] data) throws Exception {
-        int num = rs.getNumRecords();
-        if (num >= id) {
-            try {
-                rs.setRecord(id, data, 0, data.length);
-            } catch (InvalidRecordIDException e) {
-                rs.addRecord(data, 0, data.length);
-            }
-        } else {
-            for (int i = num + 1; i <= id; i++) {
-                if (i == id) rs.addRecord(data, 0, data.length);
-                else rs.addRecord(new byte[]{0}, 0, 1);
             }
         }
     }

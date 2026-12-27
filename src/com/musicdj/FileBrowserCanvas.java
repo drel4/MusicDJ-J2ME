@@ -170,7 +170,7 @@ public class FileBrowserCanvas extends Canvas {
         } else if (e.saveHere) {
             midlet.fileBrowserSaveHere();
         } else if (e.dir) {
-            if (!openDir(e.url)) showMessage("Cannot open folder");
+            if (!openDir(e.url)) showMessage(L.t("Cannot open folder", "Не удалось открыть папку"));
         } else {
             midlet.fileBrowserLoadFile(e.url);
         }
@@ -289,7 +289,7 @@ public class FileBrowserCanvas extends Canvas {
 
     private void goUp() {
         if (rootsLevel) {
-            showMessage("Top of file system");
+            showMessage(L.t("Top of file system", "Начало файловой системы"));
             return;
         }
         if (isRootUrl(currentUrl)) {
@@ -305,7 +305,7 @@ public class FileBrowserCanvas extends Canvas {
             buildRootsEntries();
             return;
         }
-        if (!openDir(parent)) showMessage("Cannot open parent folder");
+        if (!openDir(parent)) showMessage(L.t("Cannot open parent folder", "Не удалось открыть родительскую папку"));
     }
 
     private void moveSelection(int delta) {
@@ -378,7 +378,7 @@ public class FileBrowserCanvas extends Canvas {
         g.setColor(UIDraw.C_BG);
         g.fillRect(0, 0, w, h);
 
-        String rightInfo = saveMode ? "Folders" : "Files";
+        String rightInfo = saveMode ? L.t("Folders", "Папки") : L.t("Files", "Файлы");
         UIDraw.drawCompactTitleBar(g, w, titleH, titleText, false, rightInfo, UIDraw.C_TEMPO_TEXT);
 
         // path bar
@@ -393,7 +393,7 @@ public class FileBrowserCanvas extends Canvas {
         g.setFont(pf);
         g.setColor(0xcdb8a8);
         g.setClip(4, py, w - 8, pathH);
-        g.drawString((rootsLevel ? "Roots: " : "") + path, 4, pty, Graphics.TOP | Graphics.LEFT);
+        g.drawString((rootsLevel ? L.t("Roots: ", "Корни: ") : "") + path, 4, pty, Graphics.TOP | Graphics.LEFT);
         g.setClip(0, 0, w, h);
 
         // list rows
@@ -416,7 +416,7 @@ public class FileBrowserCanvas extends Canvas {
                 txt = "..";
                 col = sel ? 0xffffff : 0xffd27a;
             } else if (e.saveHere) {
-                txt = "Save here";
+                txt = L.t("Save here", "Сохранить здесь");
                 col = sel ? 0xffffff : 0xa8e070;
             } else if (e.dir) {
                 txt = "[DIR] " + e.name;
@@ -444,9 +444,9 @@ public class FileBrowserCanvas extends Canvas {
                 msg = statusMsg;
                 bright = true;
             } else if (saveMode) {
-                msg = rootsLevel ? "Open a folder first" : "Select: folder or Save here";
+                msg = rootsLevel ? L.t("Open a folder first", "Сначала откройте папку") : L.t("Select: folder or Save here", "Выбор: папка или Сохранить здесь");
             } else {
-                msg = rootsLevel ? "Open a folder with .mdj/.mid" : "Select: file or folder";
+                msg = rootsLevel ? L.t("Open a folder with .mdj/.mid", "Откройте папку с .mdj/.mid") : L.t("Select: file or folder", "Выбор: файл или папка");
             }
             int fy = h - footerH / 2 - 1;
             g.setClip(2, h - footerH, w - 4, footerH);
